@@ -1,0 +1,147 @@
+datasource db {
+  provider = "postgresql"
+}
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+model User {
+  id                   String               @id @default(uuid())
+  email                String               @unique
+  name                 String?
+  passwordHash         String?
+  timeZone             String               @default("UTC")
+  createdAt            DateTime             @default(now())
+  updatedAt            DateTime             @updatedAt
+  credentials          Credential[]
+  availabilities       Availability[]
+  bookings             Booking[]
+  preferences          UserPreference?
+  negotiationSessions  NegotiationSession[]
+}
+
+model Credential {
+  id           String   @id @default(uuid())
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  type         String   // e.g., "google_calendar" or "outlook_calendar"
+  key          Json     // stores accessToken, refreshToken, expiresAt, etc.
+  invalid      Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@index([userId])
+}
+
+model Availability {
+  id        String    @id @default(uuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  days      Int[]     // array of days: 0 (Sunday) to 6 (Saturday)
+  startTime String    // "HH:MM" format e.g., "09:00"
+  endTime   String    // "HH:MM" format e.g., "17:00"
+  date      DateTime? // optional specific date override (date-only override)
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+enum BookingStatus {
+  ACCEPTED
+  PENDING
+  CANCELLED
+  REJECTED
+}
+
+model Booking {
+  id               String           @id @default(uuid())
+  userId           String
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  title            String
+  description      String?
+  startTime        DateTime         // UTC
+  endTime          DateTime         // UTC
+  status           BookingStatus    @default(ACCEPTED)
+  attendeeEmail    String
+  attendeeName     String?
+  externalEventId  String?          // ID of the event on Google/Outlook Calendar
+  createdAt        DateTime         @default(now())
+  updatedAt        DateTime         @updatedAt
+  briefing         MeetingBriefing?
+  followUpDraft    FollowUpDraft?
+
+  @@index([userId])
+}
+
+model UserPreference {
+  id                 String   @id @default(uuid())
+  userId             String   @unique
+  user               User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  minBufferMinutes   Int      @default(15)
+  maxMeetingsPerDay  Int      @default(5)
+  workdayStart       String   @default("09:00") // "HH:MM" format
+  workdayEnd         String   @default("17:00") // "HH:MM" format
+  customInstructions String?  // e.g., "Never schedule on Monday mornings"
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+enum NegotiationStatus {
+  NEGOTIATING
+  CONFIRMED
+  FAILED
+}
+
+model NegotiationSession {
+  id           String            @id @default(uuid())
+  userId       String
+  user         User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  inviteeEmail String
+  subject      String
+  status       NegotiationStatus @default(NEGOTIATING)
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  messages     Message[]
+
+  @@index([userId])
+}
+
+enum MessageSender {
+  INVITEE
+  AGENT
+}
+
+model Message {
+  id        String             @id @default(uuid())
+  sessionId String
+  session   NegotiationSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+  sender    MessageSender
+  body      String
+  timestamp DateTime           @default(now())
+
+  @@index([sessionId])
+}
+
+model MeetingBriefing {
+  id             String   @id @default(uuid())
+  bookingId      String   @unique
+  booking        Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  inviteeBio     String?
+  contextSummary String?
+  goals          String?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+}
+
+model FollowUpDraft {
+  id           String   @id @default(uuid())
+  bookingId    String   @unique
+  booking      Booking  @relation(fields: [bookingId], references: [id], onDelete: Cascade)
+  emailSubject String
+  emailBody    String
+  sent         Boolean  @default(false)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
